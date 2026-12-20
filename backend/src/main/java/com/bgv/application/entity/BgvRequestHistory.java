@@ -84,6 +84,24 @@ public class BgvRequestHistory {
     @Column(name = "snapshot_at")
     private Long snapshotAt;
 
+    @Column(name = "organization_id", length = 36)
+    private String organizationId;
+
+    @Column(name = "actor_user_id", length = 36)
+    private String actorUserId;
+
+    @Column(name = "interim_date", length = 10)
+    private String interimDate;
+
+    @Column(name = "interim_status", length = 100)
+    private String interimStatus;
+
+    @Column(name = "final_bgv_date", length = 10)
+    private String finalBgvDate;
+
+    @Column(name = "final_bgv_status", length = 100)
+    private String finalBgvStatus;
+
     @PrePersist
     public void prePersist() {
         if (historyId == null || historyId.isEmpty()) {

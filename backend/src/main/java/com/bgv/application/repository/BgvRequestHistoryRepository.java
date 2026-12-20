@@ -17,6 +17,7 @@ public interface BgvRequestHistoryRepository extends JpaRepository<BgvRequestHis
 
     List<BgvRequestHistory> findByCandidateIdOrderBySnapshotAtDesc(String candidateId);
 
+    // The controller applies organization and role filtering to these search results.
     @Query("""
         SELECT h FROM BgvRequestHistory h WHERE
         LOWER(h.psNumber) LIKE LOWER(CONCAT('%', :term, '%')) OR

@@ -42,6 +42,9 @@ public class User {
     @Column(name = "candidate_id", length = 36)
     private String candidateId;
 
+    @Column(name = "ps_number", length = 50)
+    private String psNumber;
+
     @Builder.Default
     @Column(nullable = false)
     private boolean enabled = true;

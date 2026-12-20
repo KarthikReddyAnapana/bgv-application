@@ -1,6 +1,5 @@
 package com.bgv.application;
 
-import com.bgv.application.support.DevPortCleaner;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -20,7 +19,6 @@ public class BgvApplication {
     private String allowedOrigins;
 
     public static void main(String[] args) {
-        DevPortCleaner.releaseDefaultPortIfBusy();
         SpringApplication.run(BgvApplication.class, args);
     }
 

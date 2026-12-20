@@ -58,7 +58,6 @@ export default function PmForm({ onRequestSubmitted }) {
         const response = await bgvService.getCountryGeoRegionMapping();
         if (response.data && response.data.success && response.data.data) {
           setCountryToGeoRegion(response.data.data);
-          console.log('Country to GeoRegion mapping loaded:', response.data.data);
         }
       } catch (error) {
         console.warn('Error fetching country-georegion mapping, using defaults:', error);
@@ -69,7 +68,8 @@ export default function PmForm({ onRequestSubmitted }) {
   }, []);
 
   useEffect(() => {
-    const storedPs = window.localStorage.getItem('bgvUserPs') || '';
+    // Prefill from the session; the backend still checks that the PS number belongs to the PM.
+    const storedPs = bgvService.getSessionUser()?.psNumber || '';
     if (storedPs) {
       setFormData(prev => ({
         ...prev,
@@ -231,25 +231,20 @@ export default function PmForm({ onRequestSubmitted }) {
   };
 
   const handleLogout = () => {
-    window.localStorage.removeItem('bgvUserRole');
-    window.localStorage.removeItem('bgvUserPs');
+    bgvService.clearSession();
     window.location.hash = '#/login';
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    console.log('Form submission started');
-    console.log('onboardingType:', formData.onboardingType);
 
     const validation = validateForm();
-    console.log('Validation result:', validation);
     
     if (!validation.isValid) {
       // Get all error messages and display them
       const errorMessages = Object.values(validation.errors).filter(msg => msg);
       
-      console.log('Validation failed:', errorMessages);
       setSubmitErrorText(errorMessages.length > 0 ? errorMessages.join('. ') : 'Please fill all required fields');
       setShowSubmitErrorModal(true);
       return;
@@ -284,15 +279,13 @@ export default function PmForm({ onRequestSubmitted }) {
         requestSubmittedOn: formData.requestSubmittedOn
       };
 
-      console.log('Submitting payload:', payload);
-
       await bgvService.createRequest(payload);
       setMessage({ type: 'success', text: 'BGV Request submitted successfully!' });
 
       setShowPostSubmitModal(true);
 
       // Reset form
-      const storedPs = window.localStorage.getItem('bgvUserPs') || '';
+      const storedPs = bgvService.getSessionUser()?.psNumber || '';
       setFormData({
         psNumber: storedPs,
         requestedByName: '',
@@ -327,7 +320,7 @@ export default function PmForm({ onRequestSubmitted }) {
   };
 
   const handleReset = () => {
-    const storedPs = window.localStorage.getItem('bgvUserPs') || '';
+    const storedPs = bgvService.getSessionUser()?.psNumber || '';
     setFormData({
       psNumber: storedPs,
       requestedByName: '',

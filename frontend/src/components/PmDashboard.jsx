@@ -4,6 +4,7 @@ import '../styles/admin-table.css';
 import { bgvService } from '../services/bgvService';
 import HistoryModal from './HistoryModal';
 import ThemeToggleButton from './ThemeToggleButton';
+import { parseDateValue, parseUpdatedAt, statusLabelForUi, toStatusClassKey } from '../utils/requestDisplay';
 
 export default function PmDashboard() {
   const [requests, setRequests] = useState([]);
@@ -16,7 +17,7 @@ export default function PmDashboard() {
   const [historySearchType, setHistorySearchType] = useState('resourcePsNo');
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [detailsRequest, setDetailsRequest] = useState(null);
-  const sessionPsNumber = (window.localStorage.getItem('bgvUserPs') || '').trim();
+  const sessionPsNumber = (bgvService.getSessionUser()?.psNumber || '').trim();
 
   useEffect(() => {
     fetchMyRequests();
@@ -48,6 +49,7 @@ export default function PmDashboard() {
       }
     } catch (error) {
       try {
+        // The fallback endpoint is also scoped by the backend to the signed-in PM.
         const fallbackResponse = await bgvService.getAllRequests();
         const fallbackRaw = fallbackResponse?.data?.data ?? fallbackResponse?.data ?? [];
         const fallbackData = Array.isArray(fallbackRaw) ? fallbackRaw : [];
@@ -74,64 +76,11 @@ export default function PmDashboard() {
     }
   };
 
-  const statusLabelForUi = (status) => {
-    if (!status) return '';
-    const map = {
-      PENDING: 'BGV to be Initiated',
-      APPROVED: 'BGV Initiated',
-      ON_HOLD: 'BGV Stopped',
-      REJECTED: 'BGV Cannot Be Initiated',
-      Pending: 'BGV to be Initiated',
-      Approved: 'BGV Initiated',
-      'On Hold': 'BGV Stopped',
-      Rejected: 'BGV Cannot Be Initiated'
-    };
-    return map[status] || status;
-  };
-
   const normalizeStatus = (status) => {
+    // Older rows can store "On Hold" while the dashboard filters by the enum value.
     const normalized = String(status || '').trim().toUpperCase();
     if (normalized === 'ON HOLD') return 'ON_HOLD';
     return normalized;
-  };
-
-  const toStatusClassKey = (label) => {
-    if (!label) return 'unknown';
-    return String(label)
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '');
-  };
-
-  const parseDateValue = (raw) => {
-    if (raw == null || raw === '') return null;
-
-    if (typeof raw === 'number') {
-      if (raw <= 0) return null;
-      const epochMillis = raw < 1000000000000 ? raw * 1000 : raw;
-      const d = new Date(epochMillis);
-      return Number.isNaN(d.getTime()) ? null : d;
-    }
-
-    if (typeof raw === 'string') {
-      const trimmed = raw.trim();
-      if (!trimmed) return null;
-
-      if (/^\d+$/.test(trimmed)) {
-        const numericValue = Number(trimmed);
-        if (!Number.isFinite(numericValue) || numericValue <= 0) return null;
-        const epochMillis = numericValue < 1000000000000 ? numericValue * 1000 : numericValue;
-        const d = new Date(epochMillis);
-        return Number.isNaN(d.getTime()) ? null : d;
-      }
-
-      const d = new Date(trimmed);
-      return Number.isNaN(d.getTime()) ? null : d;
-    }
-
-    const d = new Date(raw);
-    return Number.isNaN(d.getTime()) ? null : d;
   };
 
   const parseRequestDate = (request) => {
@@ -139,11 +88,8 @@ export default function PmDashboard() {
     return parseDateValue(raw);
   };
 
-  const parseUpdatedAt = (request) => parseDateValue(request?.updatedAt);
-
   const handleLogout = () => {
-    window.localStorage.removeItem('bgvUserRole');
-    window.localStorage.removeItem('bgvUserPs');
+    bgvService.clearSession();
     window.location.hash = '#/login';
   };
 

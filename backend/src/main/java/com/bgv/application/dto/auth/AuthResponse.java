@@ -14,4 +14,5 @@ public class AuthResponse {
     private UserRole role;
     private String organizationId;
     private String candidateId;
+    private String psNumber;
 }

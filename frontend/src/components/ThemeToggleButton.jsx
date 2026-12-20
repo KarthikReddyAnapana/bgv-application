@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 
 export default function ThemeToggleButton() {
   const getCurrentTheme = () => {
+    // Prefer the saved choice, then reuse the theme already applied by the app shell.
     const fromStorage = window.localStorage.getItem('app-theme');
     if (fromStorage === 'dark' || fromStorage === 'light') return fromStorage;
     const fromDom = document.documentElement.getAttribute('data-theme');

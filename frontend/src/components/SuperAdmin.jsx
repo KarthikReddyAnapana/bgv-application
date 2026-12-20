@@ -4,6 +4,7 @@ import '../styles/admin-table.css';
 import { bgvService } from '../services/bgvService';
 import HistoryModal from './HistoryModal';
 import ThemeToggleButton from './ThemeToggleButton';
+import { parseRequestDate, parseUpdatedAt, statusLabelForUi, toStatusClassKey } from '../utils/requestDisplay';
 
 export default function SuperAdmin() {
   const [requests, setRequests] = useState([]);
@@ -17,77 +18,13 @@ export default function SuperAdmin() {
   const [historySearchType, setHistorySearchType] = useState('resourcePsNo');
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [detailRequest, setDetailRequest] = useState(null);
-  const apiBase = import.meta.env.VITE_API_BASE || 'https://uyzsjec2hb.execute-api.us-east-2.amazonaws.com/bgv-service/api/bgv-requests';
 
   useEffect(() => {
     fetchRequests();
   }, []);
 
-  const statusLabelForUi = (status) => {
-    if (!status) return '';
-    const map = {
-      PENDING: 'BGV to be Initiated',
-      APPROVED: 'BGV Initiated',
-      ON_HOLD: 'BGV Stopped',
-      REJECTED: 'BGV Cannot Be Initiated',
-      Pending: 'BGV to be Initiated',
-      Approved: 'BGV Initiated',
-      'On Hold': 'BGV Stopped',
-      Rejected: 'BGV Cannot Be Initiated'
-    };
-    return map[status] || status;
-  };
-
-  const toStatusClassKey = (label) => {
-    if (!label) return 'unknown';
-    return String(label)
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '');
-  };
-
-  const parseRequestDate = (request) => {
-    const raw = request?.requestSubmittedOn || request?.submittedDate;
-    if (!raw) return null;
-    const parsed = new Date(raw);
-    return Number.isNaN(parsed.getTime()) ? null : parsed;
-  };
-
-  const parseUpdatedAt = (request) => {
-    const raw = request?.updatedAt;
-    if (raw == null || raw === '') return null;
-
-    if (typeof raw === 'number') {
-      if (raw <= 0) return null;
-      const epochMillis = raw < 1000000000000 ? raw * 1000 : raw;
-      const parsed = new Date(epochMillis);
-      return Number.isNaN(parsed.getTime()) ? null : parsed;
-    }
-
-    if (typeof raw === 'string') {
-      const trimmed = raw.trim();
-      if (!trimmed) return null;
-
-      if (/^\d+$/.test(trimmed)) {
-        const numericValue = Number(trimmed);
-        if (!Number.isFinite(numericValue) || numericValue <= 0) return null;
-        const epochMillis = numericValue < 1000000000000 ? numericValue * 1000 : numericValue;
-        const parsed = new Date(epochMillis);
-        return Number.isNaN(parsed.getTime()) ? null : parsed;
-      }
-
-      const parsed = new Date(trimmed);
-      return Number.isNaN(parsed.getTime()) ? null : parsed;
-    }
-
-    const parsed = new Date(raw);
-    return Number.isNaN(parsed.getTime()) ? null : parsed;
-  };
-
   const handleLogout = () => {
-    window.localStorage.removeItem('bgvUserRole');
-    window.localStorage.removeItem('bgvUserPs');
+    bgvService.clearSession();
     window.location.hash = '#/login';
   };
 
@@ -169,6 +106,7 @@ export default function SuperAdmin() {
 
   // Calculate daily completion trends (last 7 days)
   const calculateDailyTrends = () => {
+    // This summarizes current request status by last update, not historical status changes.
     const dailyData = {};
     const today = new Date();
     
@@ -217,6 +155,9 @@ export default function SuperAdmin() {
       <ThemeToggleButton />
       <div className="admin-wrapper">
         <div style={{ marginBottom: '16px', display: 'flex', gap: '10px', alignItems: 'center' }}>
+          <button type="button" className="btn-secondary" onClick={() => window.location.hash = '#/users'} style={{ padding: '10px 20px', minWidth: '120px', borderRadius: '8px', fontWeight: 600 }}>
+            User Management
+          </button>
           <button
             type="button"
             className="btn-secondary"

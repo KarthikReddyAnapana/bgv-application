@@ -90,6 +90,12 @@ public class BgvRequest {
     @Column(name = "user_role", length = 20)
     private String userRole;
 
+    @Column(name = "organization_id", length = 36)
+    private String organizationId;
+
+    @Column(name = "created_by_user_id", length = 36)
+    private String createdByUserId;
+
     @PrePersist
     public void prePersist() {
         if (id == null || id.isEmpty()) {

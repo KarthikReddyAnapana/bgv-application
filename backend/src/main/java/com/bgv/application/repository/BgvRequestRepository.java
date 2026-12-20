@@ -14,4 +14,8 @@ public interface BgvRequestRepository extends JpaRepository<BgvRequest, String> 
     boolean existsByCandidateId(String candidateId);
 
     boolean existsByResourcePsNo(String resourcePsNo);
+
+    List<BgvRequest> findByOrganizationId(String organizationId);
+
+    List<BgvRequest> findByOrganizationIdAndPsNumber(String organizationId, String psNumber);
 }

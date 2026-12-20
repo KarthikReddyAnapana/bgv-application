@@ -4,6 +4,7 @@ import '../styles/admin-table.css';
 import { bgvService } from '../services/bgvService';
 import HistoryModal from './HistoryModal';
 import ThemeToggleButton from './ThemeToggleButton';
+import { parseRequestDate, parseUpdatedAt, statusLabelForUi, toStatusClassKey } from '../utils/requestDisplay';
 
 export default function AdminForm() {
   const [allRequests, setAllRequests] = useState([]); // Store all requests
@@ -72,6 +73,7 @@ export default function AdminForm() {
       applicantId: req.candidateId || req.applicantId || '',
       bgvInitiatedBy: (req.psNumber ? `${req.psNumber} - ${req.requestedByName || ''}` : ''),
       requestSubmittedOn: req.requestSubmittedOn ? req.requestSubmittedOn.split('T')[0] : new Date().toISOString().split('T')[0],
+      // Preserve ON_HOLD requests; other admin review actions start as APPROVED.
       status: req.status === 'ON_HOLD' ? 'ON_HOLD' : 'APPROVED',
       commentsFromPmo: '',
       bgvStoppedReason: req.bgvStoppedReason || ''
@@ -120,6 +122,7 @@ export default function AdminForm() {
   const submitEditModal = async () => {
     if (!editRequest) return;
     try {
+      // The update API expects a complete request, so retain fields not shown in this modal.
       const res = await bgvService.getRequest(editRequest.id);
       const full = res.data.data || res.data || editRequest;
       const statusValue = editForm.status || statusLabelForUi(full.status || '');
@@ -231,20 +234,12 @@ export default function AdminForm() {
     setStatusModalErrors({});
     
     try {
-      const promises = Array.from(selectedCheckboxes).map(async (id) => {
-        const req = allRequests.find(r => r.id === id);
-        if (!req) return;
-        
-        const payload = {
-          ...req,
-          status: statusModalStatus,
-          commentsFromPmo: appendComment(req.commentsFromPmo, modalComment),
-          bgvStoppedReason: statusModalStatus === 'ON_HOLD' ? modalReason : ''
-        };
-        return await bgvService.updateRequest(id, payload);
+      await bgvService.bulkStatus({
+        requestIds: Array.from(selectedCheckboxes),
+        status: statusModalStatus,
+        comment: modalComment,
+        stoppedReason: statusModalStatus === 'ON_HOLD' ? modalReason : null
       });
-      
-      await Promise.all(promises);
       setMessage({ type: 'success', text: `Updated ${selectedCheckboxes.size} request(s) successfully` });
       setSelectedCheckboxes(new Set());
       setStatusModalStatus('');
@@ -302,9 +297,9 @@ export default function AdminForm() {
         candidateId: modalForm.applicantId || full.candidateId,
         resourceName: full.resourceName,
         resourcePsNo: full.resourcePsNo,
-        resourceType: full.resourceType || full.resourceType,
-        geoRegion: full.geoRegion || full.geoRegion,
-        country: full.country || full.country,
+        resourceType: full.resourceType,
+        geoRegion: full.geoRegion,
+        country: full.country,
         status: statusForApi,
         bgvInitiatedBy: modalForm.bgvInitiatedBy || full.bgvInitiatedBy,
         commentsFromPmo: updatedComments,
@@ -369,72 +364,8 @@ export default function AdminForm() {
     return map[status] || status;
   };
 
-  const statusLabelForUi = (status) => {
-    if (!status) return '';
-    const map = {
-      // Backend enum values
-      PENDING: 'BGV to be Initiated',
-      APPROVED: 'BGV Initiated',
-      ON_HOLD: 'BGV Stopped',
-      REJECTED: 'BGV Cannot Be Initiated',
-
-      // Dummy / legacy values
-      Pending: 'BGV to be Initiated',
-      Approved: 'BGV Initiated',
-      'On Hold': 'BGV Stopped',
-      Rejected: 'BGV Cannot Be Initiated'
-    };
-    return map[status] || status;
-  };
-
-  const toStatusClassKey = (label) => {
-    if (!label) return 'unknown';
-    return String(label)
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '');
-  };
-
-  const parseRequestDate = (request) => {
-    const raw = request?.requestSubmittedOn || request?.submittedDate;
-    if (!raw) return null;
-    const parsed = new Date(raw);
-    return Number.isNaN(parsed.getTime()) ? null : parsed;
-  };
-
-  const parseUpdatedAt = (request) => {
-    const raw = request?.updatedAt;
-    if (raw == null || raw === '') return null;
-
-    if (typeof raw === 'number') {
-      if (raw <= 0) return null;
-      const epochMillis = raw < 1000000000000 ? raw * 1000 : raw;
-      const parsed = new Date(epochMillis);
-      return Number.isNaN(parsed.getTime()) ? null : parsed;
-    }
-
-    if (typeof raw === 'string') {
-      const trimmed = raw.trim();
-      if (!trimmed) return null;
-
-      if (/^\d+$/.test(trimmed)) {
-        const numericValue = Number(trimmed);
-        if (!Number.isFinite(numericValue) || numericValue <= 0) return null;
-        const epochMillis = numericValue < 1000000000000 ? numericValue * 1000 : numericValue;
-        const parsed = new Date(epochMillis);
-        return Number.isNaN(parsed.getTime()) ? null : parsed;
-      }
-
-      const parsed = new Date(trimmed);
-      return Number.isNaN(parsed.getTime()) ? null : parsed;
-    }
-
-    const parsed = new Date(raw);
-    return Number.isNaN(parsed.getTime()) ? null : parsed;
-  };
-
   const sortRequests = (requestsToSort) => {
+    // Sort a copy so React's original request array is not changed in place.
     const sorted = [...requestsToSort];
     
     if (sortBy === 'timestamp-desc') {
@@ -482,6 +413,7 @@ export default function AdminForm() {
       ? normalizedExisting.split('\n').filter(Boolean).slice(-1)[0] || ''
       : '';
     const lastLineMessage = lastLine.replace(/^\[[^\]]+\]\s*/, '').trim();
+    // Avoid appending the same message twice when the latest entry already contains it.
     if (lastLineMessage === trimmedNext) return normalizedExisting;
     const prefix = new Date().toLocaleString();
     const entry = `[${prefix}] ${trimmedNext}`;
@@ -560,6 +492,7 @@ export default function AdminForm() {
   };
 
   const handleSaveChanges = async (id, originalRequest) => {
+    // The PUT endpoint expects the complete request, so merge inline edits into the original row.
     const changes = editingData[id] || {};
     const displayStatus = changes.status ? changes.status : statusLabelForUi(originalRequest.status);
     const statusForApi = normalizeStatusForApi(displayStatus);
@@ -629,8 +562,7 @@ export default function AdminForm() {
   };
 
   const handleLogout = () => {
-    window.localStorage.removeItem('bgvUserRole');
-    window.localStorage.removeItem('bgvUserPs');
+    bgvService.clearSession();
     window.location.hash = '#/login';
   };
 
@@ -639,6 +571,9 @@ export default function AdminForm() {
       <ThemeToggleButton />
       <div className="admin-wrapper admin-compact-view">
         <div style={{ marginBottom: '16px', display: 'flex', gap: '10px', alignItems: 'center' }}>
+          <button type="button" className="btn-secondary" onClick={() => window.location.hash = '#/users'} style={headerNavButtonStyle}>
+            User Management
+          </button>
           <button
             type="button"
             className="btn-secondary"

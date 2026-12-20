@@ -19,6 +19,7 @@ public class SecurityUser implements UserDetails {
     private final UserRole role;
     private final String organizationId;
     private final String candidateId;
+    private final String psNumber;
     private final boolean enabled;
 
     public SecurityUser(User user) {
@@ -28,12 +29,19 @@ public class SecurityUser implements UserDetails {
         this.role = user.getRole();
         this.organizationId = user.getOrganizationId();
         this.candidateId = user.getCandidateId();
+        this.psNumber = user.getPsNumber();
         this.enabled = user.isEnabled();
     }
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        return List.of(new SimpleGrantedAuthority("ROLE_" + role.name()));
+        // Keep legacy roles compatible with the permissions used by current accounts.
+        String activeRole = switch (role) {
+            case SYSTEM_ADMIN -> "SUPER_ADMIN";
+            case CLIENT_USER -> "PM";
+            default -> role.name();
+        };
+        return List.of(new SimpleGrantedAuthority("ROLE_" + activeRole));
     }
 
     @Override

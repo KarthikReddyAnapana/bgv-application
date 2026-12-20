@@ -24,6 +24,7 @@ public class JwtService {
     private long expirationMs;
 
     public String generateToken(SecurityUser user) {
+        // The request filter reloads the account; these claims do not replace current account state.
         Map<String, Object> claims = new HashMap<>();
         claims.put("userId", user.getId());
         claims.put("role", user.getRole().name());
@@ -37,16 +38,12 @@ public class JwtService {
     }
 
     public boolean isTokenValid(String token, SecurityUser user) {
-        String email = extractEmail(token);
-        return email.equals(user.getEmail()) && !isTokenExpired(token);
-    }
-
-    private boolean isTokenExpired(String token) {
-        return extractExpiration(token).before(new Date());
-    }
-
-    private Date extractExpiration(String token) {
-        return extractClaim(token, Claims::getExpiration);
+        // Parsing verifies the signature; match the subject and ID to the reloaded account.
+        Claims claims = extractAllClaims(token);
+        return user.getEmail().equals(claims.getSubject())
+                && user.getId().equals(claims.get("userId", String.class))
+                && claims.getExpiration() != null
+                && claims.getExpiration().after(new Date());
     }
 
     private <T> T extractClaim(String token, Function<Claims, T> resolver) {

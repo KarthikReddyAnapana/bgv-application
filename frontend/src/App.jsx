@@ -4,24 +4,31 @@ import PmDashboard from './components/PmDashboard';
 import History from './components/History';
 import AdminForm from './components/AdminForm';
 import SuperAdmin from './components/SuperAdmin';
+import UserManagement from './components/UserManagement';
 import { bgvService } from './services/bgvService';
+
+function Footer() {
+  return <footer style={{ textAlign: 'center', padding: '24px 0', color: 'var(--muted)' }}>Developed by Anapana Karthik Reddy</footer>;
+}
 
 export default function App() {
   const [route, setRoute] = useState(window.location.hash || '');
   const [theme, setTheme] = useState('light');
   const [sessionRole, setSessionRole] = useState('');
-  const [sessionPsNumber, setSessionPsNumber] = useState('');
-  const [loginPsNumber, setLoginPsNumber] = useState('');
-  const [loginRole, setLoginRole] = useState('PM');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
   const [loginError, setLoginError] = useState('');
 
   useEffect(() => {
     const onHash = () => {
       setRoute(window.location.hash || '');
-      const storedRole = window.localStorage.getItem('bgvUserRole') || '';
-      const storedPs = window.localStorage.getItem('bgvUserPs') || '';
+      const stored = bgvService.getSessionUser();
+      const storedRole = stored?.role || '';
+      // Remove credentials left in persistent storage by older versions.
+      window.localStorage.removeItem('bgvUserRole');
+      window.localStorage.removeItem('bgvUserPs');
+      window.localStorage.removeItem('bgv_token');
       setSessionRole(storedRole);
-      setSessionPsNumber(storedPs);
     };
     window.addEventListener('hashchange', onHash);
     onHash();
@@ -48,28 +55,20 @@ export default function App() {
   };
 
   const handleLogin = async () => {
-    const ps = (loginPsNumber || '').trim();
-    if (!ps) {
-      setLoginError('PS Number is required');
+    const email = loginEmail.trim();
+    if (!email || !loginPassword) {
+      setLoginError('Email and password are required');
       return;
     }
-    if (!/^[0-9]+$/.test(ps)) {
-      setLoginError('PS Number must be numeric');
-      return;
-    }
-    const role = loginRole || 'PM';
     setLoginError('');
     try {
-      await bgvService.ensureAuthToken(role);
+      const user = await bgvService.login(email, loginPassword);
+      const role = user?.role;
+      setSessionRole(role || '');
+      window.location.hash = roleToRoute(role);
     } catch (error) {
-      setLoginError('Could not reach the server. Start the backend (port 8080) and try again.');
-      return;
+      setLoginError(error.response?.data?.message || 'Could not reach the server. Start the backend (port 8080) and try again.');
     }
-    window.localStorage.setItem('bgvUserRole', role);
-    window.localStorage.setItem('bgvUserPs', ps);
-    setSessionRole(role);
-    setSessionPsNumber(ps);
-    window.location.hash = roleToRoute(role);
   };
 
   const renderLogin = () => (
@@ -79,7 +78,7 @@ export default function App() {
           <div className="brand">
             <div className="page-title">BGV Request Management System</div>
             <div className="muted" style={{ fontSize: '15px' }}>
-              Enter your PS Number to continue
+              Sign in with your email and password
             </div>
           </div>
 
@@ -105,12 +104,12 @@ export default function App() {
           </h2>
           <div style={{ display: 'grid', gap: 16 }}>
             <label style={{ display: 'grid', gap: 6, fontWeight: 600, color: 'var(--text-color)' }}>
-              <span>PS Number <span style={{ color: '#ef4444' }}>*</span></span>
+              <span>Email <span style={{ color: '#ef4444' }}>*</span></span>
               <input
-                type="text"
-                value={loginPsNumber}
-                onChange={(e) => setLoginPsNumber(e.target.value)}
-                placeholder="Enter PS Number"
+                type="email"
+                value={loginEmail}
+                onChange={(e) => setLoginEmail(e.target.value)}
+                placeholder="Enter email"
                 style={{
                   padding: '10px 12px',
                   borderRadius: '8px',
@@ -122,10 +121,12 @@ export default function App() {
             </label>
 
             <label style={{ display: 'grid', gap: 6, fontWeight: 600, color: 'var(--text-color)' }}>
-              Role
-              <select
-                value={loginRole}
-                onChange={(e) => setLoginRole(e.target.value)}
+              Password
+              <input
+                type="password"
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                placeholder="Enter password"
                 style={{
                   padding: '10px 12px',
                   borderRadius: '8px',
@@ -133,11 +134,7 @@ export default function App() {
                   background: 'var(--input-bg)',
                   color: 'var(--input-text)'
                 }}
-              >
-                <option value="PM">Project Manager</option>
-                <option value="PMO_ADMIN">PMO/Admin</option>
-                <option value="SUPER_ADMIN">Super Admin</option>
-              </select>
+              />
             </label>
 
             {loginError && (
@@ -155,31 +152,37 @@ export default function App() {
             </button>
           </div>
         </div>
+        <Footer />
       </div>
     </div>
   );
 
   const isLoginRoute = route === '' || route === '#/login';
-  if (isLoginRoute || !sessionRole || !sessionPsNumber) {
+  // These checks control navigation only; the backend independently authorizes every API request.
+  if (isLoginRoute || !sessionRole) {
     return renderLogin();
   }
 
   if (route.startsWith('#/pm-dashboard')) {
     if (sessionRole !== 'PM') return renderLogin();
-    return <PmDashboard />;
+    return <><PmDashboard /><Footer /></>;
   }
   if (route.startsWith('#/pm')) {
     if (sessionRole !== 'PM') return renderLogin();
-    return <PmForm />;
+    return <><PmForm /><Footer /></>;
   }
-  if (route.startsWith('#/history')) return <History />;
+  if (route.startsWith('#/history')) return <><History /><Footer /></>;
   if (route.startsWith('#/admin')) {
     if (sessionRole !== 'PMO_ADMIN' && sessionRole !== 'SUPER_ADMIN') return renderLogin();
-    return <AdminForm />;
+    return <><AdminForm /><Footer /></>;
   }
   if (route.startsWith('#/super-admin')) {
     if (sessionRole !== 'SUPER_ADMIN') return renderLogin();
-    return <SuperAdmin />;
+    return <><SuperAdmin /><Footer /></>;
+  }
+  if (route.startsWith('#/users')) {
+    if (sessionRole !== 'PMO_ADMIN' && sessionRole !== 'SUPER_ADMIN') return renderLogin();
+    return <><UserManagement /><Footer /></>;
   }
 
   window.location.hash = roleToRoute(sessionRole);

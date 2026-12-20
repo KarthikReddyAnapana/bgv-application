@@ -1,41 +1,79 @@
 import axios from 'axios';
 
-export const API_ORIGIN = import.meta.env.VITE_API_BASE || 'http://localhost:8080';
+export const API_ORIGIN = import.meta.env.VITE_API_BASE || '';
 export const API_BASE_URL = `${API_ORIGIN}/api/bgv-requests`;
-
-const DEMO_PASSWORD = 'Password123!';
-const ROLE_EMAIL = {
-  PM: 'hr@demo.com',
-  PMO_ADMIN: 'hr@demo.com',
-  SUPER_ADMIN: 'admin@demo.com',
-};
 
 const api = axios.create();
 
+function clearSession() {
+  sessionStorage.removeItem('bgv_token');
+  sessionStorage.removeItem('bgv_session_user');
+}
+
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('bgv_token');
+  const token = sessionStorage.getItem('bgv_token');
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
 });
-
-/** Silently obtain JWT for legacy PS-number login (maps role → demo account). */
-export async function ensureAuthToken(role) {
-  const email = ROLE_EMAIL[role] || ROLE_EMAIL.PM;
-  const res = await axios.post(`${API_ORIGIN}/api/auth/login`, {
-    email,
-    password: DEMO_PASSWORD,
-  });
-  const token = res.data?.data?.token;
-  if (token) {
-    localStorage.setItem('bgv_token', token);
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    // An expired or rejected token must not leave the UI showing a signed-in session.
+    if (error.response?.status === 401) {
+      clearSession();
+      window.location.hash = '#/login';
+    }
+    return Promise.reject(error);
   }
-  return token;
+);
+
+export async function login(email, password) {
+  // Login uses plain axios so a rejected password does not trigger the session-expiry interceptor.
+  const res = await axios.post(`${API_ORIGIN}/api/auth/login`, {
+    email: email.trim(),
+    password,
+  });
+  const data = res.data?.data;
+  if (!data?.token || !data?.role) throw new Error('Invalid login response');
+  sessionStorage.setItem('bgv_token', data.token);
+  sessionStorage.setItem('bgv_session_user', JSON.stringify(data));
+  return data;
+}
+
+async function getAllPages(url) {
+  // Dashboards consume complete result sets even though the API limits each page.
+  const data = [];
+  let offset = 0;
+  let response;
+  do {
+    response = await api.get(url, { params: { offset, limit: 200 } });
+    const page = response.data;
+    if (!Array.isArray(page?.data) || !Number.isInteger(page.total)) {
+      throw new Error('Invalid paginated response');
+    }
+    data.push(...page.data);
+    // Avoid an infinite loop if the server advertises rows but returns an empty page.
+    if (!page.data.length && data.length < page.total) {
+      throw new Error('Incomplete paginated response');
+    }
+    offset += page.data.length;
+  } while (offset < response.data.total);
+  return { ...response, data: { ...response.data, data, offset: 0 } };
 }
 
 export const bgvService = {
-  ensureAuthToken,
+  login,
+  getSessionUser: () => {
+    try { return JSON.parse(sessionStorage.getItem('bgv_session_user') || 'null'); }
+    catch { return null; }
+  },
+  clearSession,
+  createUser: (data) => api.post(`${API_ORIGIN}/api/users`, data),
+  getUsers: (offset = 0, limit = 200) => api.get(`${API_ORIGIN}/api/users`, { params: { offset, limit } }),
+  getAllUsers: () => getAllPages(`${API_ORIGIN}/api/users`),
+  bulkStatus: (data) => api.post(`${API_BASE_URL}/bulk-status`, data),
 
   createRequest: (data) => api.post(API_BASE_URL, data),
 
@@ -43,17 +81,17 @@ export const bgvService = {
 
   getRequest: (id) => api.get(`${API_BASE_URL}/${id}`),
 
-  getAllRequests: () => api.get(API_BASE_URL),
+  getAllRequests: () => getAllPages(API_BASE_URL),
 
-  getRequestsByPsNumber: (psNumber) => api.get(`${API_BASE_URL}/ps/${psNumber}`),
+  getRequestsByPsNumber: (psNumber) => getAllPages(`${API_BASE_URL}/ps/${encodeURIComponent(psNumber)}`),
 
-  getHistoryByPsNumber: (psNumber) => api.get(`${API_BASE_URL}/history/ps/${psNumber}`),
+  getHistoryByPsNumber: (psNumber) => getAllPages(`${API_BASE_URL}/history/ps/${encodeURIComponent(psNumber)}`),
 
-  getHistoryByResourcePsNo: (resourcePsNo) => api.get(`${API_BASE_URL}/history/resource-ps/${resourcePsNo}`),
+  getHistoryByResourcePsNo: (resourcePsNo) => getAllPages(`${API_BASE_URL}/history/resource-ps/${encodeURIComponent(resourcePsNo)}`),
 
-  getHistoryByCandidateId: (candidateId) => api.get(`${API_BASE_URL}/history/candidate/${candidateId}`),
+  getHistoryByCandidateId: (candidateId) => getAllPages(`${API_BASE_URL}/history/candidate/${encodeURIComponent(candidateId)}`),
 
-  searchHistory: (searchTerm) => api.get(`${API_BASE_URL}/history/search/${searchTerm}`),
+  searchHistory: (searchTerm) => getAllPages(`${API_BASE_URL}/history/search/${encodeURIComponent(searchTerm)}`),
 
   getCountryGeoRegionMapping: () => api.get(`${API_BASE_URL}/config/country-georegion-mapping`),
 };

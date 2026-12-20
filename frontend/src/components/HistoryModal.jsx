@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { bgvService } from '../services/bgvService';
 import '../styles/admin-table.css';
+import { statusLabelForUi } from '../utils/requestDisplay';
 
 export default function HistoryModal({ psNumber, searchType = 'resourcePsNo', onClose }) {
   const [records, setRecords] = useState([]);
@@ -44,6 +45,7 @@ export default function HistoryModal({ psNumber, searchType = 'resourcePsNo', on
   const parseTimestamp = (value) => {
     if (!value) return null;
     let timestamp = typeof value === 'string' ? parseInt(value, 10) : value;
+    // History can contain epoch seconds as well as JavaScript milliseconds.
     if (timestamp < 946684800000) {
       timestamp = timestamp * 1000;
     }
@@ -54,21 +56,6 @@ export default function HistoryModal({ psNumber, searchType = 'resourcePsNo', on
   const formatDateTime = (value) => {
     const d = parseTimestamp(value);
     return d ? d.toLocaleString() : '—';
-  };
-
-  const statusLabelForUi = (status) => {
-    if (!status) return '';
-    const map = {
-      PENDING: 'BGV to be Initiated',
-      APPROVED: 'BGV Initiated',
-      ON_HOLD: 'BGV Stopped',
-      REJECTED: 'BGV Cannot Be Initiated',
-      Pending: 'BGV to be Initiated',
-      Approved: 'BGV Initiated',
-      'On Hold': 'BGV Stopped',
-      Rejected: 'BGV Cannot Be Initiated'
-    };
-    return map[status] || status;
   };
 
   return (

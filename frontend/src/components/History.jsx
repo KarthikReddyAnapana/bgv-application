@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { bgvService } from '../services/bgvService';
 import ThemeToggleButton from './ThemeToggleButton';
+import { statusLabelForUi } from '../utils/requestDisplay';
 
 export default function History() {
   const [searchTerm, setSearchTerm] = useState('');
@@ -30,6 +31,7 @@ export default function History() {
       setLastSearched('');
       return;
     }
+    // Wait for typing to pause before fetching; cancel the timer when the input changes.
     const t = setTimeout(() => {
       if (term !== lastSearched) {
         fetchRecords(term, searchType);
@@ -48,8 +50,7 @@ export default function History() {
   };
 
   const handleLogout = () => {
-    window.localStorage.removeItem('bgvUserRole');
-    window.localStorage.removeItem('bgvUserPs');
+    bgvService.clearSession();
     window.location.hash = '#/login';
   };
 
@@ -80,6 +81,7 @@ export default function History() {
     setError('');
     try {
       setLastSearched(term);
+      // Keep the search in the hash so the current search can be reopened.
       window.location.hash = `#/history?search=${encodeURIComponent(term)}&type=${type}`;
       
       let res;
@@ -126,24 +128,6 @@ export default function History() {
       STATUS_CHANGE: 'Status Changed'
     };
     return map[action] || action || 'Updated';
-  };
-
-  const statusLabelForUi = (status) => {
-    if (!status) return '';
-    const map = {
-      // Backend enum values
-      PENDING: 'BGV to be Initiated',
-      APPROVED: 'BGV Initiated',
-      ON_HOLD: 'BGV Stopped',
-      REJECTED: 'BGV Cannot Be Initiated',
-
-      // Dummy / legacy values
-      Pending: 'BGV to be Initiated',
-      Approved: 'BGV Initiated',
-      'On Hold': 'BGV Stopped',
-      Rejected: 'BGV Cannot Be Initiated'
-    };
-    return map[status] || status;
   };
 
   return (

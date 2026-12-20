@@ -20,6 +20,16 @@ public class AuthService {
     private final AuthenticationManager authenticationManager;
 
     public AuthResponse login(LoginRequest request) {
+        // Missing, unknown, and disabled accounts use the same credentials error.
+        if (request.getEmail() == null || request.getEmail().isBlank()
+                || request.getPassword() == null || request.getPassword().isBlank()) {
+            throw new org.springframework.security.authentication.BadCredentialsException("Invalid credentials");
+        }
+        User account = userRepository.findByEmailIgnoreCase(request.getEmail())
+                .orElseThrow(() -> new org.springframework.security.authentication.BadCredentialsException("Invalid credentials"));
+        if (!account.isEnabled()) {
+            throw new org.springframework.security.authentication.BadCredentialsException("Invalid credentials");
+        }
         authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword()));
         User user = userRepository.findByEmailIgnoreCase(request.getEmail()).orElseThrow();
@@ -34,9 +44,21 @@ public class AuthService {
                 .userId(user.getId())
                 .email(user.getEmail())
                 .fullName(user.getFullName())
-                .role(user.getRole())
+                .role(normalizeRole(user.getRole()))
                 .organizationId(user.getOrganizationId())
                 .candidateId(user.getCandidateId())
+                .psNumber(user.getPsNumber())
                 .build();
+    }
+    
+    private com.bgv.application.domain.enums.UserRole normalizeRole(com.bgv.application.domain.enums.UserRole role) {
+        // Older role names are returned as their current UI equivalents.
+        if (role == com.bgv.application.domain.enums.UserRole.SYSTEM_ADMIN) {
+            return com.bgv.application.domain.enums.UserRole.SUPER_ADMIN;
+        }
+        if (role == com.bgv.application.domain.enums.UserRole.CLIENT_USER) {
+            return com.bgv.application.domain.enums.UserRole.PM;
+        }
+        return role;
     }
 }

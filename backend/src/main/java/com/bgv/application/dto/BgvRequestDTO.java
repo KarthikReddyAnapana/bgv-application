@@ -12,7 +12,7 @@ import java.time.LocalDate;
 @AllArgsConstructor
 public class BgvRequestDTO {
 
-    // PM Fields
+    // The request body is validated here; account permissions are checked separately by the service.
     @NotNull(message = "PS Number is required")
     @Pattern(regexp = "^[0-9]+$", message = "PS Number must be numeric")
     private String psNumber;
@@ -27,13 +27,13 @@ public class BgvRequestDTO {
     @NotNull(message = "Employee Type is required")
     private BgvRequest.EmployeeType employeeType;
 
-    // Optional: Required only for YET_TO_JOIN employees
+    // The service requires this for new YET_TO_JOIN requests.
     private String candidateId;
 
     @NotBlank(message = "Resource Name is required")
     private String resourceName;
 
-    // Optional: Required only for LTIM_ASSOCIATES employees
+    // The service requires this for new LTIM_ASSOCIATES requests.
     private String resourcePsNo;
 
     @NotNull(message = "Resource Type is required")
@@ -45,7 +45,7 @@ public class BgvRequestDTO {
     @NotNull(message = "Country is required")
     private BgvRequest.Country country;
 
-    // Admin Fields
+    // Status and review details are editable by administrators.
     @NotNull(message = "Status is required")
     private BgvRequest.RequestStatus status;
 
@@ -59,10 +59,9 @@ public class BgvRequestDTO {
     @NotNull(message = "Onboarding Type is required")
     private BgvRequest.OnboardingType onboardingType;
 
-    // Priority level for the request
     private BgvRequest.Priority priority;
 
-    // Interim and Final BGV fields
+    // These optional dates remain strings to match the existing API and database format.
     private String interimDate; // LocalDate as string (yyyy-MM-dd)
     private String interimStatus; // Interim Completed, In Progress, Pending
     private String finalBgvDate; // LocalDate as string (yyyy-MM-dd)
@@ -73,6 +72,7 @@ public class BgvRequestDTO {
     private LocalDate requestSubmittedOn;
 
     @NotNull(message = "User Role is required")
+    // This field describes the request; it does not grant the caller a role.
     private BgvRequest.UserRole userRole;
 
 }
